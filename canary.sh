@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Daily orb canary (its systemd service, as agent): dry run of the
 # dispatch (spawn, pause, resume, delete a test orb) plus the drift check.
-# Exit non-zero on any failure; the unit's OnFailure= mails the log.
+# Exit non-zero on any failure (configure alerting via an OnFailure= drop-in).
 set -uo pipefail
 here=$(dirname "$(readlink -f "$0")")
 # Housekeeping first, so it runs even if the dry run fails.

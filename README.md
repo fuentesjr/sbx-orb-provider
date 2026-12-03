@@ -176,8 +176,10 @@ Optional, and left to the host:
 To move to the latest Amp CLI and orb image:
 
 1. Run `./install.sh update-orbs`. It switches only if the dry run passes
-   on the new versions. If the CLI version changed, it restarts the
-   provider, which pauses running orbs.
+   on the candidate template. If the CLI version changed, it checks the
+   candidate CLI, restarts the provider (which pauses running orbs), and
+   rolls back automatically if the provider doesn't start on the new
+   version within 30 seconds.
 2. Commit the pin file and the previous pin (`$ORB_PIN_FILE.previous`)
    wherever the host keeps them.
 3. [Refresh snapshots](#refresh-snapshots), or new threads keep booting the
@@ -231,6 +233,8 @@ step 1 as well. Otherwise every new thread reruns setup.
   happen.
 - The canary runs daily at 11:00 UTC, plus a random delay of up to 15
   minutes. `./install.sh canary-run` runs it now and prints the result.
+- `./loadsample.sh <logfile>` samples a running orb's host memory, guest
+  memory, and inner container memory until it stops (or for up to 3 hours).
 
 `status` lists every orb, so orphans are visible: an orb whose thread no
 longer exists in Amp. Check each orb against your live threads.
@@ -276,9 +280,10 @@ network: what setup really needs".
 ### Low disk
 
 Before creating an orb, the dispatch checks the free space on `agent`'s
-disk. If there is less than the Docker volume size plus 10 GB, a large orb
-gets a 10 GB Docker volume instead. The dispatch logs a warning and starts
-the host's low-disk alert unit, if one is set.
+disk. If free space is below the orb's Docker volume size plus 10 GB
+(30 GB for `large`, 20 GB for `small`), the dispatch logs a warning, uses
+a 10 GB Docker volume, and starts the host's low-disk alert unit, if one
+is set.
 
 ### `install.sh` sections
 
@@ -288,12 +293,13 @@ Give one or more sections in one command; they run in order.
 |---|---|
 | `amp-cli` | Installs the pinned Amp CLI for `agent` and turns its self-update off. |
 | `orb-image` | Builds the template the pin names, unless it's already loaded. |
-| `orb-provider` | Copies the scripts and the pin to `~agent/orb`, and the provider unit to `/etc/systemd/system`. |
+| `orb-provider` | Copies the scripts and pin files to `~agent/orb`, and the provider unit to `/etc/systemd/system`. |
 | `canary` | Installs the canary units and enables the daily timer. |
 | `canary-run` | Runs the canary now and prints the result. |
 | `update-orbs` | Re-pins to upstream and switches if the dry run passes. |
 | `rollback-orbs` | Swaps the current and previous pins. |
 | `status` | Shows versions, the drift check, orbs, stale templates and the timer. |
+| `status-versions`, `status-orbs` | The two halves of `status`, for callers adding their own lines. |
 
 ### Pin file
 
@@ -313,13 +319,17 @@ the dispatch boots orbs with `--pull never` anyway.
 
 ### Canary
 
-The canary fails if either part fails.
+Before the two checks, `canary.sh` runs `trimlogs.sh` to trim the
+dispatch's history logs (`~agent/orb/run/usr-bin-git.log` and
+`~agent/orb/run/amp-secret-names.log`) to 30 days. The canary fails if
+either check below fails.
 
-**Dry run.** On a throwaway test orb, with no Amp involved: spawn, repeat
-spawn, pause with snapshot, resume, delete, spawn from snapshot, and spawn
-from the pinned template. It checks the size of each orb type and that a
-host outside the allowlist is denied. At the end it checks that no sandbox,
-rule or keep-alive is left.
+**Dry run.** On throwaway test orbs, with no Amp involved: spawn, repeat
+spawn, pause with snapshot, repeat pause, resume, delete, repeat delete,
+spawn from snapshot, and spawn from the pinned template. It checks the size
+of each orb type, `/usr/bin/git`, `/run/lock`, `GH_TOKEN` removal, UDP
+rules, and that a host outside the allowlist is denied. At the end it
+checks that no sandbox, rule, keep-alive or `.type` file is left.
 
 #### Drift check
 

@@ -2,7 +2,7 @@
 Description=Daily orb canary
 
 [Timer]
-# 11:00 UTC (03:00 Pacific standard time), when orbs are least likely in use.
+# 11:00 UTC daily.
 OnCalendar=*-*-* 11:00:00 UTC
 RandomizedDelaySec=15min
 Persistent=true

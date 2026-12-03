@@ -112,7 +112,7 @@ install_file() {
 }
 
 # Running orb sandboxes (restarting the provider pauses them; Amp resumes them
-# on the next message, as tested in step 4 run 2).
+# on the next message, as tested in docs/design-notes.md "End-to-end run 2").
 running_orbs() {
   as_agent sbx ls --format json </dev/null | python3 -c '
 import json, sys
@@ -465,7 +465,7 @@ status_versions() {
 # The second half: drift check, orb sandboxes, stale templates.
 status_orbs() {
   echo "-- drift check (same as the daily canary):"
-  # Bounded too: the installed drift.sh may still have a bare `amp --version`.
+  # Bounded too, in case an older installed drift.sh or sbx/curl hangs.
   local drc=0
   as_agent timeout -k 5 60 "$HOST_ORB/drift.sh" </dev/null | sed 's/^/   /' || drc=$?
   if ((drc == 124 || drc == 137)); then echo "   drift check: timed out after 60 s"; fi

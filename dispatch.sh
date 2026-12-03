@@ -30,7 +30,7 @@ exec </dev/null
 #   large (default): 4 CPU, 8 GB, 20 GB Docker volume. Most threads run the
 #                    Rails suite with Postgres/Redis on the orb's own Docker.
 #   small:           2 CPU, 4 GB, 10 GB Docker volume (sbx's default size).
-# sbx's own default (50% of host RAM per sandbox) is far too much on 32 GB.
+# sbx's own default (50% of host RAM per sandbox) is too large on most hosts.
 # Docker volumes are sparse; the free-space check below only guards against
 # overcommitting the host disk, as the image build does.
 ORB_MIN_FREE_HEADROOM_GB=${ORB_MIN_FREE_HEADROOM_GB:-10}
@@ -57,7 +57,7 @@ AMP_HOSTS=ampcode.com,static.ampcode.com,tunnel.ampcode.com
 AMP_UDP_RELAYS=104.30.0.0/15
 
 # The patched template. Amp's stock image can't run under sbx
-# (FINDINGS.md, step 4). install.sh installs the pin next to this script.
+# (docs/design-notes.md, "Orbs under sbx"). install.sh installs the pin next to this script.
 ORB_PIN=${ORB_PIN:-$(dirname "$(readlink -f "$0")")/amp-orb.pin}
 
 START=$SECONDS
@@ -74,7 +74,7 @@ sandbox_exists() { sbx ls -q | grep -qxF -- "$ORB_ID"; }
 # It runs on the host as agent inside amp-orb-provider.service's cgroup, so
 # stopping the provider kills every keep-alive; sbx then stops the orbs within
 # 30 s and Amp resumes them later. Orbs run only while the provider runs.
-# (sbx's long-running@1 would be cleaner but needs a v3 workload kit; FINDINGS.)
+# (sbx's long-running@1 would be cleaner but needs a v3 workload kit; docs/design-notes.md.)
 KEEPALIVE_DIR=${KEEPALIVE_DIR:-$HOME/orb/run}
 keepalive_pidfile() { printf '%s/%s.pid' "$KEEPALIVE_DIR" "$ORB_ID"; }
 # Orb type and size as created, for ./install.sh status (sbx doesn't keep it).
@@ -131,7 +131,7 @@ snapshot_tag() {
 #   3. the pinned template. The pin is the only authority on the base image:
 #      the provider's ORB_IMAGE override is read when the provider starts, so
 #      after update-orbs/rollback-orbs without a restart it names the old
-#      template (FINDINGS: patch 3, verification thread).
+#      template (docs/design-notes.md, "Patch 3").
 choose_image() {
   local pinned q
   pinned=$(sed -n 's/^template=//p' "$ORB_PIN" 2>/dev/null)
@@ -202,7 +202,7 @@ spawn() {
   # can't start, which also catches a sandbox `create` wrongly reported as fine.
   # It has no --detach, so the bootstrap detaches itself inside the sandbox
   # (setsid + nohup, stdio closed) and exec returns at once. Runs as `user`.
-  # Shim 2 (FINDINGS: systemd assumptions): /run is a fresh tmpfs on every sbx
+  # Shim 2 (docs/design-notes.md, "Systemd assumptions"): /run is a fresh tmpfs on every sbx
   # boot and nothing runs systemd-tmpfiles, so recreate the image's /run entries
   # (notably /run/lock, which Desktop's install-app locks). --prefix=/run keeps
   # it off /etc, /root, /home, /var; no --boot, so /run/nologin is never made.
@@ -219,7 +219,7 @@ spawn() {
   # github secret, github hosts are forward-bypass) in every sandbox's PID 1
   # environment. Amp's gh wrapper only fetches its repo-scoped token when
   # GH_TOKEN/GITHUB_TOKEN are empty, so drop them for the bootstrap and
-  # everything it starts (FINDINGS: GH_TOKEN in orbs).
+  # everything it starts (docs/design-notes.md, "GH_TOKEN in orbs").
   sbx exec -u user -w /home/user "${env_args[@]}" "$ORB_ID" \
     bash -c 'setsid nohup env -u GH_TOKEN -u GITHUB_TOKEN amp orb bootstrap >>"$HOME/.orb-bootstrap.log" 2>&1 </dev/null &'
   keepalive_start

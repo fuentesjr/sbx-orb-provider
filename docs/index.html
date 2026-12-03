@@ -224,7 +224,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
 
     <section id="picture">
       <h2>The big picture</h2>
-      <p>Amp's <a href="https://ampcode.com/docs/orbs/self-hosted">self-hosted orbs</a> split the work in two. Amp keeps the thread and coordinates it. The agent process itself runs inside the orb, on our hardware. Our side also runs a small program, the <strong>provider</strong>, that Amp hands jobs to: start this orb, pause it, delete it. How a job becomes a machine is up to a script we write, the <strong>dispatch</strong>. Ours turns every job into Docker Sandboxes (<code>sbx</code>) commands.</p>
+      <p>Amp's <a href="https://ampcode.com/docs/orbs/self-hosted">self-hosted orbs</a> split the work in two. Amp keeps the thread and coordinates it. The agent process itself runs inside the orb, on your hardware. Your host also runs a small program, the <strong>provider</strong>, that Amp hands jobs to: start this orb, pause it, delete it. How a job becomes a machine is up to a script, the <strong>dispatch</strong>. This one turns every job into Docker Sandboxes (<code>sbx</code>) commands.</p>
 
       <h3>What happens when you press Enter</h3>
       <p>Amp can't reach into the house, so the house keeps a line open to Amp in advance, like a phone call placed hours ago and never hung up. Amp can't call you, but it can talk on the line you opened.</p>
@@ -238,7 +238,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
 
       <figure>
         <div class="fig-scroll">
-          <svg viewBox="0 0 1000 470" role="img" aria-label="The host opens two kinds of outbound connection to Amp: one from the orb provider and one from each orb. Over them, Amp sends jobs to the provider and tool calls to each orb, and results come back. On the host, the provider drives the shared sbx daemon, which runs one microVM per orb alongside the separate GitHub runner jobs.">
+          <svg viewBox="0 0 1000 470" role="img" aria-label="The host opens two kinds of outbound connection to Amp: one from the orb provider and one from each orb. Over them, Amp sends jobs to the provider and tool calls to each orb, and results come back. On the host, the provider drives the shared sbx daemon, which runs one microVM per orb alongside any other sbx workloads on the host.">
             <defs>
               <marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head-a"/></marker>
               <marker id="ah-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head"/></marker>
@@ -259,7 +259,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
 
             <!-- host -->
             <rect x="350" y="20" width="630" height="430" rx="14" class="d-host"/>
-            <text x="370" y="48" class="d-k">host · Ubuntu · outbound only</text>
+            <text x="370" y="48" class="d-k">host · Linux · outbound only</text>
 
             <!-- provider unit -->
             <rect x="370" y="68" width="290" height="124" rx="10" class="d-box"/>
@@ -269,12 +269,12 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
             <text x="388" y="158" class="d-s">token: TPM-bound systemd credential</text>
             <text x="388" y="178" class="d-s">holds one keep-alive per running orb</text>
 
-            <!-- runner launcher -->
+            <!-- other sbx workloads (optional) -->
             <rect x="690" y="68" width="270" height="124" rx="10" class="d-mute"/>
-            <text x="708" y="94" class="d-m">github-runner-launcher</text>
-            <text x="708" y="118" class="d-t">GitHub Actions runners</text>
-            <text x="708" y="138" class="d-s">separate code; shares the host,</text>
-            <text x="708" y="158" class="d-s">agent user, daemon and policy</text>
+            <text x="708" y="94" class="d-m">other launchers (optional)</text>
+            <text x="708" y="118" class="d-t">Other sbx workloads</text>
+            <text x="708" y="138" class="d-s">separate code; if present, shares</text>
+            <text x="708" y="158" class="d-s">the agent user, daemon and policy</text>
 
             <!-- daemon -->
             <rect x="370" y="228" width="590" height="56" rx="10" class="d-box"/>
@@ -295,10 +295,10 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
             <text x="586" y="406" class="d-s">resumes on next message</text>
 
             <rect x="780" y="318" width="180" height="108" rx="10" class="d-mute"/>
-            <text x="796" y="342" class="d-k">runner job</text>
-            <text x="796" y="366" class="d-m">ghr-job-…</text>
-            <text x="796" y="388" class="d-s">one microVM per CI job,</text>
-            <text x="796" y="406" class="d-s">deleted when it ends</text>
+            <text x="796" y="342" class="d-k">other sandbox</text>
+            <text x="796" y="366" class="d-m">&lt;other-sandbox&gt;</text>
+            <text x="796" y="388" class="d-s">any other sbx workload</text>
+            <text x="796" y="406" class="d-s">sharing this daemon</text>
 
             <!-- provider link: the host dials out (dashed); Amp pushes jobs (solid) -->
             <line x1="370" y1="140" x2="224" y2="140" class="d-line-a-dash" marker-end="url(#ah-a)"/>
@@ -315,7 +315,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
             <!-- provider -> daemon -->
             <line x1="515" y1="192" x2="515" y2="224" class="d-line" marker-end="url(#ah-m)"/>
             <text x="524" y="214" class="d-s">sbx create · exec · stop · rm</text>
-            <!-- runner -> daemon -->
+            <!-- other launchers -> daemon -->
             <line x1="825" y1="192" x2="825" y2="224" class="d-line" marker-end="url(#ah-m)"/>
             <!-- daemon -> VMs -->
             <line x1="460" y1="284" x2="460" y2="314" class="d-line-v" marker-end="url(#ah-v)"/>
@@ -323,7 +323,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
             <line x1="870" y1="284" x2="870" y2="314" class="d-line" marker-end="url(#ah-m)"/>
           </svg>
         </div>
-        <figcaption><b>Amp starts the work; the host opens the connections.</b> Dashed arrows show who dials: always the host, outbound. Solid arrows show what flows over those connections: jobs to the provider, and the agent's traffic between each orb and Amp. Amp can't open a connection into the house. Separately, orbs only run while the provider runs, because the provider holds each orb's keep-alive. The runner system has separate code but shares the host, the <code>agent</code> user, the sbx daemon and its global network policy.</figcaption>
+        <figcaption><b>Amp starts the work; the host opens the connections.</b> Dashed arrows show who dials: always the host, outbound. Solid arrows show what flows over those connections: jobs to the provider, and the agent's traffic between each orb and Amp. Amp can't open a connection into the house. Separately, orbs only run while the provider runs, because the provider holds each orb's keep-alive. Any other sbx workload running as <code>agent</code> shares the host, the sbx daemon and its global network policy.</figcaption>
       </figure>
 
       <p>What leaves the house: the whole thread transcript, meaning everything the agent reads, runs and prints (file contents, command output, diffs), which goes to Amp and its model providers and is stored with the thread. What stays: the checkout, build output, Docker images and the orbs' disks.</p>
@@ -410,7 +410,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
       <p>Spawn is the only job with real work in it. In order:</p>
       <ol class="steps">
         <li><div><b>Pick the image.</b><span>A local snapshot for <code>ORB_SNAPSHOT_ID</code> if one exists; else <code>ORB_IMAGE</code>, if it names a local snapshot template; otherwise the pinned template from <code>amp-orb.pin</code>. For the base image the pin always wins, so an old image override left over from when the provider started can't bring back an old image.</span></div></li>
-        <li><div><b>Check the disk.</b><span>It needs the Docker volume's size plus 10 GB of headroom. If space is short, a large orb gets a 10 GB volume instead and the dispatch starts the host's low-disk alert, without delaying the spawn.</span></div></li>
+        <li><div><b>Check the disk.</b><span>It needs the Docker volume's size plus 10 GB of headroom (30 GB for <code>large</code>, 20 GB for <code>small</code>). If space is short, the dispatch logs a warning, uses a 10 GB volume, and starts the host's low-disk alert without delaying the spawn.</span></div></li>
         <li><div><b>Create the microVM.</b><span><code>sbx create shell --template &lt;image&gt; --pull never --cpus N --memory M</code>, with the Docker volume size set per orb. Creating from a local template takes about 2 seconds.</span></div></li>
         <li><div><b>Open the orb's own network rules.</b><span>Amp's three hosts over TCP, plus UDP to Amp's Desktop relays, for this sandbox only. If a rule fails, the half-made sandbox is removed so a retry starts clean.</span></div></li>
         <li><div><b>Recreate <code>/run</code>.</b><span>The orb has no systemd, so <code>systemd-tmpfiles --create --prefix=/run</code> rebuilds what the image expects there, notably <code>/run/lock</code> for Desktop. Runs on every spawn, new or resumed.</span></div></li>
@@ -498,7 +498,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
           <p>Light threads: docs, small scripts, no service containers.</p>
         </div>
       </div>
-      <p>Why set sizes at all: left alone, sbx gave each sandbox half the host's memory (observed on v0.50.1), so two orbs would take all 32 GB of the host. An idle large orb costs the host about 1–1.4 GB; a working one grows toward its 8 GB limit (one held around 4 GB).</p>
+      <p>Why set sizes at all: left alone, sbx gave each sandbox half the host's memory (observed on v0.50.1), so two orbs would claim all of a host's RAM. An idle large orb costs the host about 1–1.4 GB; a working one grows toward its 8 GB limit (one held around 4 GB).</p>
     </section>
 
     <section id="network">
@@ -507,7 +507,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
 
       <figure>
         <div class="fig-scroll">
-          <svg viewBox="0 0 1000 360" role="img" aria-label="An orb's traffic goes through the sbx proxy. The global Balanced policy, Docker's baseline allowlist shared with runner jobs, allows AI APIs, package managers and code hosts. Per-orb rules, added at spawn and removed with the orb, allow Amp's hosts and Desktop relays. Everything else, including the home network, is blocked.">
+          <svg viewBox="0 0 1000 360" role="img" aria-label="An orb's traffic goes through the sbx proxy. The global Balanced policy, Docker's baseline allowlist shared across sandboxes, allows AI APIs, package managers and code hosts. Per-orb rules, added at spawn and removed with the orb, allow Amp's hosts and Desktop relays. Everything else, including the home network, is blocked.">
             <defs>
               <marker id="nh-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head"/></marker>
               <marker id="nh-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head-v"/></marker>
@@ -524,7 +524,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
             <line x1="170" y1="180" x2="236" y2="180" class="d-line" marker-end="url(#nh-m)"/>
 
             <rect x="490" y="20" width="490" height="96" rx="10" class="d-box"/>
-            <text x="510" y="46" class="d-k">Global policy · Balanced · shared with runner jobs</text>
+            <text x="510" y="46" class="d-k">Global policy · Balanced · shared across sandboxes</text>
             <text x="510" y="72" class="d-s">Docker's baseline allowlist, about 195 rules: AI APIs,</text>
             <text x="510" y="94" class="d-s">package managers, code hosts (rubygems.org, github.com…)</text>
 
@@ -546,7 +546,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
             <text x="424" y="258" text-anchor="middle" class="d-s">deny</text>
           </svg>
         </div>
-        <figcaption><b>Orb-only hosts go in per-orb rules, never in the global policy.</b> Widening the global policy would widen every orb and every CI job at once.</figcaption>
+        <figcaption><b>Orb-only hosts go in per-orb rules, never in the global policy.</b> Widening the global policy would widen every sandbox on the host at once.</figcaption>
       </figure>
 
       <p>Blocked hosts that don't break setup: <code>index.rubygems.org</code> and <code>mise.jdx.dev</code> (the tools fall back to <code>rubygems.org</code> and GitHub) and <code>cache.ruby-lang.org</code> (Ruby comes prebuilt). Chrome for Testing is also blocked, and that's an open gap: orbs can't run browser system tests yet. mise's <code>mise.run</code> installer fails here; install mise from its GitHub releases instead.</p>
@@ -598,16 +598,16 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
 
     <section id="snapshots">
       <h2>Snapshots</h2>
-      <p>After a new orb finishes repository setup (clone, <code>.agents/setup</code>), Amp's first pause carries a snapshot ID. The dispatch saves the stopped disk as a local template, <code>&lt;host&gt;/amp-orb-snapshot:&lt;id&gt;</code> (<code>&lt;host&gt;</code> is the image namespace hardcoded in the scripts), and new threads in that project boot from it and skip setup. Amp keeps one snapshot per project and orb size, reuses it for up to 72 hours, then refreshes it.</p>
-      <p>The catch: within those 72 hours, new threads boot the image the snapshot was taken from, not the current pin, and a changed <code>.agents/setup</code> doesn't invalidate it either.</p>
-      <p><strong>After an image update</strong>, removing the local copy is enough. Amp's record can stay: the next thread gets the same snapshot ID, finds no local template, boots the pinned one and saves a fresh snapshot under that ID.</p>
-<pre><code># on the host
-sudo -u agent sbx template ls
-sudo -u agent sbx template rm --force docker.io/&lt;host&gt;/amp-orb-snapshot:&lt;id&gt;</code></pre>
-      <p><strong>After a change to a repo's <code>.agents/setup</code></strong>, delete Amp's record, as Amp documents, so the next thread reruns setup (then remove the orphaned local copy as above):</p>
-<pre><code># wherever you use the Amp CLI
-amp projects snapshots delete &lt;owner/repo&gt;</code></pre>
-      <p>Either way, the next thread boots the pinned template, reruns setup and saves a fresh snapshot. Existing orbs keep their image until their threads are deleted; removing a template never breaks an orb created from it.</p>
+      <p>After a new orb finishes repository setup (clone, <code>.agents/setup</code>), Amp's first pause carries a snapshot ID. The dispatch saves the stopped disk as a local template, <code>localhost/amp-orb-snapshot:&lt;id&gt;</code>, and new threads in that project boot from it and skip setup. Amp keeps one snapshot per project and orb size, reuses it for up to 72 hours, then refreshes it.</p>
+      <p>The catch: within those 72 hours, new threads boot the image the snapshot was taken from, not the current pin, and a changed <code>.agents/setup</code> doesn't invalidate it either. Removing only the local template isn't enough: while Amp still considers its record valid, it sends no post-setup snapshot pause, so every new thread reruns setup.</p>
+      <p><strong>After an image update or a change to <code>.agents/setup</code></strong>, run both steps (see <code>README.md</code>, "Refresh snapshots"):</p>
+<pre><code># 1. wherever you use the Amp CLI, delete Amp's snapshot record
+amp projects snapshots delete &lt;owner/repo&gt;
+
+# 2. on the host, remove the local copy
+sudo -u agent -H sbx template ls
+sudo -u agent -H sbx template rm --force localhost/amp-orb-snapshot:&lt;id&gt;</code></pre>
+      <p>The next thread boots the pinned template, reruns setup and saves a fresh snapshot. Existing orbs keep their image until their threads are deleted; removing a template never breaks an orb created from it.</p>
     </section>
 
     <section id="updates">
@@ -663,20 +663,20 @@ amp projects snapshots delete &lt;owner/repo&gt;</code></pre>
         <figcaption><b>A bad orb image can't reach new threads.</b> The provider restarts only if the CLI version changed, which pauses running orbs; an image-only update applies to new orbs without touching running ones.</figcaption>
       </figure>
 
-      <p>The pin file records the whole stack in four lines:</p>
-<pre><code>digest=sha256:&lt;digest&gt;           # Amp's orb image
-patch=&lt;n&gt;                        # patch revision
-template=docker.io/&lt;host&gt;/amp-orb:&lt;digest&gt;-p&lt;n&gt;
-amp_cli=&lt;version&gt;                # host CLI the provider runs</code></pre>
-      <p>After an update, commit the pin file (<code>ORB_PIN_FILE</code>) and its <code>.previous</code> copy wherever you keep them. The Amp CLI <em>inside</em> each orb isn't pinned; Amp's bootstrap updates it.</p>
+      <p>The pin file records the whole stack in four lines (see <code>examples/amp-orb.pin.example</code>; keep comments on their own <code>#</code> lines, not after values):</p>
+<pre><code>digest=sha256:&lt;64-hex-digest&gt;
+patch=&lt;n&gt;
+template=localhost/amp-orb:&lt;first-12-hex&gt;-p&lt;n&gt;
+amp_cli=&lt;version&gt;</code></pre>
+      <p>After an update, commit the pin file (<code>ORB_PIN_FILE</code>) and its <code>.previous</code> copy wherever you keep them.</p>
     </section>
 
     <section id="health">
       <h2>Keeping it healthy</h2>
       <ul>
-        <li><strong>Daily canary</strong> (a systemd timer, 11:00–11:15 UTC). A dry run on a throwaway orb: spawn, repeat spawn, pause with snapshot, resume, spawn from snapshot, delete, with each type's size checked, then a check that no sandbox, rule or keep-alive is left behind. It has no alerting of its own: add <code>OnFailure=</code> with a systemd drop-in.</li>
-        <li><strong>Drift check</strong>, part of the canary. Fails if the pinned template is missing or gone upstream, the installed CLI isn't the pinned one, the provider is down or running a replaced binary, self-update isn't off, the UDP flag is off, <code>/usr/bin/git</code> in a current orb is older than 2.40, or an orb's agent has a secret whose name isn't on the host's allowlist. A newer upstream CLI or image is reported, not failed.</li>
-        <li><strong>Status</strong>: <code>./install.sh status</code> lists the pinned stack, disk, drift, the sbx daemon and every orb with its state, type and size, so orphans are visible.</li>
+        <li><strong>Daily canary</strong> (a systemd timer, 11:00–11:15 UTC). Trims the dispatch's history logs to 30 days, then runs a dry run on throwaway orbs: spawn, repeat spawn, pause with snapshot, repeat pause, resume, delete, repeat delete, spawn from snapshot, and pinned spawn, checking each type's size, egress denial, <code>/usr/bin/git</code>, <code>/run/lock</code>, <code>GH_TOKEN</code> removal, and that no sandbox, rule, keep-alive or <code>.type</code> file is left behind. It has no alerting of its own: add <code>OnFailure=</code> with a systemd drop-in.</li>
+        <li><strong>Drift check</strong>, part of the canary. Fails if the pinned template is missing or gone upstream, the installed CLI isn't the pinned one, the provider is down or running a replaced binary that differs from the installed one, self-update isn't off, the UDP flag is off, <code>/usr/bin/git</code> in a current orb is older than 2.40, or an orb's agent has a secret whose name isn't on the host's allowlist. A newer upstream CLI or image is reported, not failed.</li>
+        <li><strong>Status</strong>: <code>./install.sh status</code> lists the pinned, installed and running versions, rollback target, drift check, every orb with its state, type and size (so orphans are visible), stale templates, and the canary timer.</li>
         <li><strong>Live log</strong>: <code>journalctl -u amp-orb-provider -f</code> shows each job as it runs, with what Amp sent (never the tokens).</li>
       </ul>
     </section>
@@ -688,7 +688,7 @@ amp_cli=&lt;version&gt;                # host CLI the provider runs</code></pre>
         <li><strong>Outbound only.</strong> Nothing is reachable from the internet; the provider and orbs only dial out. Put the host on an isolated network segment that can only reach the internet, not the rest of your network, and if you manage it over SSH, accept that only from your own admin machine.</li>
         <li><strong>The provider token is TPM-bound.</strong> It's a systemd credential encrypted with the host key plus the TPM, decrypted by systemd at start into the service's private credentials directory, which any process running as <code>agent</code> can read. The dispatch drops it before doing anything, so it never reaches an orb.</li>
         <li><strong>Secrets are watched by name.</strong> As defense in depth, the dispatch records the names, never the values, of the secrets present in each orb's agent environment, and the drift check alerts on any name outside an allowlist.</li>
-        <li><strong>Accepted trade-off:</strong> the orb provider and the runner launcher run as the same <code>agent</code> user, so each could read the other's decrypted credential. Accepted for a single-owner home server.</li>
+        <li><strong>Shared <code>agent</code> user trade-off:</strong> if other launchers or services on the host also run as <code>agent</code>, any process running as <code>agent</code> can read the provider's decrypted credential while the service runs.</li>
       </ul>
     </section>
 
@@ -711,7 +711,7 @@ amp_cli=&lt;version&gt;                # host CLI the provider runs</code></pre>
 ./install.sh update-orbs     # re-pin, build, test, switch
 ./install.sh rollback-orbs   # back to the previous pin
 journalctl -u amp-orb-provider -f</code></pre>
-      <div class="note"><p><strong>Restarting the provider</strong> pauses running orbs; they resume on the next message. <strong>Restarting <code>sbx-daemon</code></strong> stops every sandbox, orbs and CI jobs alike.</p></div>
+      <div class="note"><p><strong>Restarting the provider</strong> pauses running orbs; they resume on the next message. <strong>Restarting <code>sbx-daemon</code></strong> stops every sandbox on the host.</p></div>
     </section>
 
     <footer>

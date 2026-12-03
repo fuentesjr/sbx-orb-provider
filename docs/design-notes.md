@@ -3,23 +3,18 @@
 Why the orb provider is built the way it is: findings, test logs and numbers
 from getting Amp's self-hosted orbs running under Docker Sandboxes (sbx).
 Moved here from the notebook of the host this first ran on, with
-host-specific and credential notes left behind. "FINDINGS" in script comments
-means this file.
+host-specific and credential notes left behind.
 "The operator" is the person who runs the host.
 
-## Phase 2 work
+## Current state vs. dated logs
 
-- **Done: the low-disk alert is a hook the host configures.** The dispatch
-  starts `$ORB_LOW_DISK_ALERT_UNIT` (set in an `Environment=` drop-in on the
-  provider unit) and skips the alert when it's unset.
-- **Stale comments.** Phase 1 kept scripts and the provider unit byte-identical,
-  so comments still say `FINDINGS` and `orb/amp-orb.pin`.
-- **Done: neutral names.** Canary units are `amp-orb-canary.*`; templates
-  are `localhost/amp-orb*`, a namespace that points at no real registry
-  (the real guard is the dispatch's `--pull never`). Older entries below
-  still show the first host's names, written `<host>`. The secret-name
-  allowlist moved from a default in `drift.sh` to the host's
-  `~agent/orb/drift.env`.
+The dated entries below are kept as a historical record of the first host's
+tests and show earlier placeholder names (`<host>`), early `choose_image`
+rules, and host-specific units. The current repo uses neutral names:
+`localhost/amp-orb*` templates, `amp-orb-canary.*` units,
+`$ORB_LOW_DISK_ALERT_UNIT` for optional low-disk alerting (skipped when
+unset), and `~agent/orb/drift.env` for `ALLOWED_SECRET_NAMES`. For current
+operational commands, see [README.md](../README.md).
 
 ## Orbs under sbx
 
@@ -75,7 +70,7 @@ Observed but **not** shimmed (Amp already copes, or they aren't needed):
 - The executor's `XDG_RUNTIME_DIR=/run/user/1000` exists (`user:user 0700`) without logind; the desktop session uses its own runtime dir anyway.
 - No journald: Amp logs to files under `~/.cache/amp/logs` and `~/.cache/amp/desktop`.
 
-- **Launchers run on the host, workloads run in sbx** (operator, 2026-11-02). Untrusted code (agent sessions, CI job steps, orb workloads) runs only inside sbx sandboxes. The launchers that start those sandboxes (`amp orb provider`, later the runner launcher) run on the host as `agent` under systemd. They are outbound only, hold only their own tokens, and never execute workload code themselves. The dispatch script lives in agent's home.
+- **Launchers run on the host, workloads run in sbx** (operator, 2026-11-02). Untrusted code (agent sessions, CI job steps, orb workloads) runs only inside sbx sandboxes. The launchers that start those sandboxes (`amp orb provider`, and any other sbx launchers on the host) run on the host as `agent` under systemd. They are outbound only, hold only their own tokens, and never execute workload code themselves. The dispatch script lives in agent's home.
 
 ### Test log
 
@@ -171,7 +166,7 @@ Provider journal and sandboxd log (UTC):
 **Fix for auto-stop: one keep-alive session per orb.** On spawn, the dispatch starts `setsid sbx exec <orb> sleep infinity` on the host (as agent, stdio closed, pidfile in `~/orb/run/`). Pause and delete stop it first. It lives in `amp-orb-provider.service`'s cgroup, and the unit uses the default `KillMode=control-group` (no override), so **stopping or restarting the provider kills every keep-alive**. sbx then auto-stops the orbs within 30 s, and Amp resumes them on the next message. Orbs only run while the provider runs: a crashed provider can't leave orbs running indefinitely, though stopped orb sandboxes stay until Amp deletes them.
 - Dry run with 45 s idle checks: the orb stays `running` with no other session, a repeated spawn reuses the keep-alive, and no keep-alive survives pause or delete.
 - Cost: the `sbx exec` CLI ignores SIGTERM, so the dispatch waits 5 s and then SIGKILLs. Pause now takes 3–9 s and delete 1–5 s, still far inside 5 min.
-- Restarting the provider for the new amp build worked: the running version moved from `0.0.1793577666-g2e4e3d` to `0.0.1793592041-g8ba069`. `./install.sh status` shows the running provider version next to the CLI and flags it when older.
+- Restarting the provider for the new amp build worked: the running version moved from `0.0.1793577666-g2e4e3d` to `0.0.1793592041-g8ba069`. `./install.sh status` shows the running provider version next to the CLI (and `drift.sh` fails if the running binary differs from the installed one).
 
 **UDP for Desktop: sbx can allow it per sandbox.** `sbx policy check network --protocol udp --sandbox <orb> <ip:port>` evaluates UDP in a sandbox's context (both `104.30.136.165:21885` and `the viewer's public IP:27950` → denied, default deny; no UDP rules exist). `sbx policy allow network --sandbox <orb> --protocol udp <CIDR>` is the documented form. Untested: whether the VM's "direct UDP … proxy enforcement" honors an allow rule. The operator confirmed the viewer's public IP is their own, so that's WebRTC trying to reach the viewing browser directly (host/srflx candidate). `104.30.0.0/15` would be the relay path.
 
@@ -209,10 +204,10 @@ Provider journal and sandboxd log (UTC):
 | small | 2 | 4 GB | 10 GB (sbx's default) | light threads: docs, small scripts, no service containers |
 
 - **Why large is the default:** most threads run the Rails test suite, which pulls and starts Postgres and Redis containers, maybe builds an app image, and stores bundle and asset caches. 8 GB and 4 CPUs is Amp's own example size, and the 10 GB default Docker volume is tight once service images, build layers and caches add up.
-- **Mechanics (dispatch):** Amp sends the type name as `ORB_TYPE` on spawn. Unset or unknown → large with a logged `WARNING`, never a failure. Size is fixed at creation; a resume asking for a different type only logs a warning. The large volume uses sbx's per-sandbox `DOCKER_SANDBOXES_DOCKER_SIZE=20g` (global `sandbox.disk.dockerVolume` untouched). Before creating, the dispatch checks free space on agent's disk the same way the image build does (`df` on `/home/agent`) and needs volume + 10 GB headroom. If short, it logs a warning and uses 10 GB rather than failing.
+- **Mechanics (dispatch):** Amp sends the type name as `ORB_TYPE` on spawn. Unset or unknown → large with a logged `WARNING`, never a failure. Size is fixed at creation; a resume asking for a different type only logs a warning. The large volume uses sbx's per-sandbox `DOCKER_SANDBOXES_DOCKER_SIZE=20g` (global `sandbox.disk.dockerVolume` untouched). Before creating any orb, the dispatch checks free space on agent's disk the same way the image build does (`df` on `/home/agent`) and needs volume + 10 GB headroom (30 GB for large, 20 GB for small). If short, it logs a warning, uses 10 GB rather than failing, and triggers the low-disk alert if configured.
 - **Disk:** sbx volumes are **sparse**: `spike-claude`'s 10 GB Docker volume and 50 GB workspace image occupy ~0 bytes until written, so the check guards against overcommitting the host disk, not against an immediate allocation. With 67 GB free, a few large orbs filling 20 GB each would fit, but not many; watch `df` once real Rails runs happen.
-- **Bookkeeping:** the dispatch writes `~agent/orb/run/<orb>.type` (`large 4 8g 20g`) at creation and removes it on delete. `./install.sh status` shows each orb's type plus the CPU/MiB sbx actually reports.
-- **Low-disk alert:** when the check drops a large orb to 10 GB, the dispatch also starts the host's alert unit, `<host>-alert@orb-disk-low.service` (`--no-block`, never fails the spawn). That unit mails a low-disk alert with the dispatch's `WARNING: only N GB free` lines and `df -h /`. The dispatch runs as agent and can't read the mail credential, so a polkit rule lets **agent `start` exactly that one unit, nothing else**. This works through D-Bus, so the provider unit's `NoNewPrivileges=yes` doesn't block it the way it would a sudo rule.
+- **Bookkeeping:** the dispatch writes `~agent/orb/run/<orb>.type` (`large 4 8g 20g <image>`) at creation and removes it on delete. `./install.sh status` shows each orb's type plus the CPU/MiB sbx actually reports.
+- **Low-disk alert:** when the check triggers, the dispatch also starts `$ORB_LOW_DISK_ALERT_UNIT` if set in an `Environment=` drop-in on the provider unit (`--no-block`, never fails the spawn; skipped when unset). On the first host, that unit (`<host>-alert@orb-disk-low.service`) mails a low-disk alert with the dispatch's `WARNING: only N GB free` lines and `df -h /`. The dispatch runs as agent and can't read the mail credential, so a polkit rule lets **agent `start` exactly that one unit, nothing else**. This works through D-Bus, so the provider unit's `NoNewPrivileges=yes` doesn't block it the way it would a sudo rule.
 - **Canary checks from inside each orb too:** `nproc` must equal the type's CPUs, and `MemTotal` must be 85–100% of the VM size, as well as sbx's reported `cpus`/`memory_mib` and the Docker volume size.
 - **In Amp:** define orb types `large` (default) and `small` in the provider's **Edit** dialog (names are permanent identifiers). Until then Amp sends no `ORB_TYPE`, and every orb is large with a warning in the log.
 
@@ -221,8 +216,8 @@ Provider journal and sandboxd log (UTC):
 | Also running | Left for orbs | Large orbs | or small | or a mix |
 |---|---|---|---|---|
 | nothing else | 26 GB | **3** (24 GB) | 6 | 2 large + 2 small |
-| a runner sandbox (assumed 8 GB) | 18 GB | **2** (16 GB) | 4 | 1 large + 2 small |
-| runner + one other sandbox (8 GB) | 10 GB | **1** (8 GB) | 2 | — |
+| one other 8 GB sandbox | 18 GB | **2** (16 GB) | 4 | 1 large + 2 small |
+| two other 8 GB sandboxes | 10 GB | **1** (8 GB) | 2 | — |
 
 **Installed and tested 2026-11-02 ~22:45–22:52 UTC** (after the operator deleted the Amp project snapshots for the test repo and added orb types `large` (default) and `small` in Amp; local snapshot template `amp-orb-snapshot:snap-665cbc87-…` removed; Amp CLI not updated).
 - **Polkit rule, decisions for an agent process** (`pkcheck` run as root on behalf of an agent PID; polkit refuses details from non-root callers):
@@ -256,16 +251,15 @@ The operator: last night's orb setup ran mise, the Ruby download and `bundle ins
   - **allowed:** `rubygems.org`, `mise-versions.jdx.dev`, `mise.run`, `github.com`, `objects.githubusercontent.com`, `storage.googleapis.com`;
   - **denied:** `index.rubygems.org`, `cache.ruby-lang.org`, `mise.jdx.dev`, `googlechromelabs.github.io`.
 - **sbx's policy log for orbs:** blocked attempts to `index.rubygems.org` (18), `mise.jdx.dev` (15), `googlechromelabs.github.io` (17) and `cache.ruby-lang.org` (1), through 05:16 UTC. Setup still succeeded. sbx keeps only the last 100 *allowed* entries, so the orbs' allowed traffic was gone.
-- **Reproduced** in a throwaway sandbox (`net-probe`, runner template, no per-sandbox rules: the global policy only, as an orb minus Amp's hosts; deleted afterwards, 0 rules left):
+- **Reproduced** in a throwaway sandbox (`net-probe`, no per-sandbox rules: the global policy only, as an orb minus Amp's hosts; deleted afterwards, 0 rules left):
   - **mise:** the binary from GitHub releases (`github.com` → `release-assets.githubusercontent.com`) works. The `curl https://mise.run | sh` installer **fails** (403): it reads its release index from `mise.jdx.dev`.
   - **Ruby:** `mise install ruby@4.0.9` took 6 s. It downloaded a **prebuilt** `ruby-4.0.9.x86_64_linux.tar.gz` from GitHub release assets, with versions from `mise-versions.jdx.dev` (and `tuf-repo-cdn.sigstore.dev`, allowed). No `cache.ruby-lang.org`, no compile.
   - **Bundler:** `bundle install` (rake, nokogiri) completed. Bundler tried `index.rubygems.org` (blocked twice) and fell back to `rubygems.org` (allowed).
   - The only blocks were `index.rubygems.org` ×2 and `mise.jdx.dev` ×2, the same harmless fallbacks seen in the orbs.
-- **So per-orb rules for RubyGems, ruby-lang and mise aren't needed;** the decision above is dropped.
+- **So per-orb rules for RubyGems, ruby-lang and mise aren't needed.**
 - **Chrome for Testing stays blocked** (`googlechromelabs.github.io`; its binaries are on the allowed `storage.googleapis.com`). It is still the open "no Chrome" gap, not a setup problem.
-- The runner's own list (`GHR_ALLOW_HOSTS`) still names these hosts. That is redundant but harmless, and it keeps the runner independent of the global policy.
 
-**How a denied request looks (2026-11-09 UTC, checked).** An orb's `curl -sI https://example.com` printed a 200 and looked like a policy gap. It wasn't: `sbx policy log` has that request blocked, and no rule (global or per-orb) covers the host. Reproduced in throwaway sandboxes from the pinned orb template and the runner template (with the launcher's allow list); both behaved the same.
+**How a denied request looks (2026-11-09 UTC, checked).** An orb's `curl -sI https://example.com` printed a 200 and looked like a policy gap. It wasn't: `sbx policy log` has that request blocked, and no rule (global or per-orb) covers the host. Reproduced in throwaway sandboxes from the pinned orb template and a second sandbox template; both behaved the same.
 - **HTTPS: CONNECT 200, then a TLS-terminated 403.** For a denied host the proxy answers `CONNECT` with `HTTP/1.1 200 OK`, completes TLS itself with a certificate from "Docker Sandboxes Proxy CA", and returns `403 Forbidden` to the request inside the tunnel. `curl -I` prints both responses, so the first line says 200, and curl exits 0 either way. Read the final status with `-w '%{http_code}'`, or use `curl -f`. `%{http_connect}` is the 200. An allowed `forward-bypass` host answers `HTTP/1.0 200 Connection established` and shows its real certificate.
 - **Plain HTTP:** a direct 403 from the proxy, with no CONNECT.
 - **Traffic that skips the proxy settings is still policed.** With `--noproxy '*'`, sbx intercepts the connection transparently (`transparent` in `sbx policy log`) and applies the same policy: an allowed host works; a denied host or a bare IP gets a TLS reset or an empty reply. A bare TCP connect can succeed, but only locally: nothing is forwarded once data is sent, so a connect alone proves nothing. A `github.com` SNI aimed at another host's IP reached the real GitHub, not that IP.
@@ -273,7 +267,7 @@ The operator: last night's orb setup ran mise, the Ruby download and `bundle ins
 - **The 403's body is misleading.** It reads `Approval required for example.com:443. Review and respond with: sbx policy approval ls`. That is a host-side command an orb can't run, and it isn't listed in `sbx policy --help`. Noted only; orb instructions are unchanged.
 - **Checked by the dry run** (`egress_check`, step 1): `https://example.com` from the test orb must return 403 and leave a matching blocked entry in `sbx policy log`. The log keeps entries across sandboxes of the same name, so only an entry from that run counts.
 
-**GH_TOKEN in orbs is invalid: diagnosed, not yet changed.**
+**GH_TOKEN in orbs is invalid: diagnosed and fixed.**
 - **The sbx proxy doesn't strip or rewrite `Authorization` for this sandbox.** `sbx policy log` shows `github.com` and `api.github.com` as **`forward-bypass`** (no TLS interception, so the proxy can't see headers). A fake bearer token gets **401 "Bad credentials"** and no header gets 200/60-per-hour, **identically from the host and from inside the orb**. A Docker-dispatch comparison wasn't needed.
 - **The token itself is sbx's stand-in.** `GH_TOKEN` is set in the sandbox's **PID 1 environment** (so every process inherits it): GitHub-shaped, 40 chars, while `SBX_CRED_GITHUB_MODE=none` and sbx holds no `github` secret. The `shell` kit declares a `github` credential (`GH_TOKEN`), and sbx sets the stand-in anyway. With no secret and the hosts bypassed, the stand-in goes to GitHub as-is.
 - **Why that breaks Amp's working path:** Amp installs `~/.amp/bin/gh`, a wrapper that, **only if `GH_TOKEN` and `GITHUB_TOKEN` are empty**, fetches a repo-scoped token through Amp's git credential helper. sbx's stand-in is never empty, so the wrapper skips Amp's credential. git itself is unaffected: it uses Amp's credential helper directly, so clone and push work.
@@ -283,7 +277,7 @@ The operator: last night's orb setup ran mise, the Ruby download and `bundle ins
   - Process environments (names only): **no `GH_TOKEN`/`GITHUB_TOKEN`** in `amp orb bootstrap`, the headless supervisor and `amp --headless`, the Terminal (`tmux -L amp-terminal`, its login shell), the whole Desktop stack (`runuser … supervise`, labwc, Xwayland, waymote, pulseaudio) or foot and its shell. Everything Amp starts descends from the bootstrap.
   - **Still carrying sbx's stand-in, as expected:** PID 1 and its `sleep infinity`, dockerd/containerd (sbx starts them; containers don't inherit dockerd's env), and the keep-alive's in-orb `sleep infinity` (an `sbx exec` session). None run user work.
   - **After pause and resume:** Amp's idle pause at 2026-11-02 23:57:07 UTC (no snapshot ID; keep-alive stopped, 4 per-orb rules kept); it was resumed by hand, spawn (resume) at 23:59:49 UTC took 7.1 s. Operator: the agent's shell shows **the operator's account, limit 15000**. Process environments after the resume: `amp orb bootstrap`, the headless supervisor and `amp --headless` have **no `GH_TOKEN`/`GITHUB_TOKEN`**. Only sbx's own processes, restarted at 23:59:49 (PID 1, `sleep`, dockerd, containerd, the keep-alive's `sleep`), carry the stand-in. Terminal and Desktop weren't reopened after the resume; they start under the same clean bootstrap.
-  - **All four places pass** (agent shell, Terminal, Desktop terminal, after pause/resume). The auth-check thread (T-01a19e9d…) is kept for now; the operator decides later whether to delete it.
+  - **All four places pass** (agent shell, Terminal, Desktop terminal, after pause/resume).
 - **`admin: true` is the operator's role, not the token's permission.** The token from Amp's credential helper is a **GitHub App user-to-server token (`ghu_`)** (classified by prefix inside the orb; never printed). For that token type the repo's `permissions` object reflects the *user's* role (the operator owns the repo). Read-only probes, with GitHub's `X-Accepted-GitHub-Permissions` header naming what each endpoint needs:
   - **200:** repo metadata, README (`contents=read`), **webhooks (`repository_hooks=read`)**, `/user`.
   - **403:** Actions settings, deploy keys, branch protection, runners (all `administration=read`), Actions secrets (`secrets=read`), `installation/repositories` (not an installation token).
@@ -306,7 +300,7 @@ The operator: last night's orb setup ran mise, the Ruby download and `bundle ins
   - **Amp CLI not updated** (still `0.0.1793592041-g8ba069`; upstream has `0.0.1793664053-ga6248e`).
   - **No provider restart:** the dispatch reads the pin per job, and only a CLI change restarts the provider (which would pause running orbs).
 - **Bug found and fixed in the same cycle:** with the CLI unchanged, the switch still moved a copy of the binary into place. That left the running provider's executable "(deleted)", and the drift check reported `FAIL provider runs a replaced binary`, which tomorrow's canary would have mailed as a false alarm. Fixes: (1) `update-orbs`/`rollback-orbs` leave the live binary file alone when the version doesn't change; (2) `drift.sh` compares content when the running exe is unlinked: an identical copy is ok, a different binary still fails. Drift is all ok now, without a restart.
-- **Stale snapshot deleted:** `amp-orb-snapshot:snap-64b19024-…` (the test repo's project snapshot, taken from `-p2`, with the old `/usr/bin/git`). The next thread in that repo gets that ID from Amp, finds no local template, and boots the `-p3` template (image case 2, repository setup re-runs). Amp's post-setup pause then saved a fresh snapshot under the same ID from `-p3`. That didn't happen again on 2026-11-08 (see "A snapshot missing on the host" under Operations), so don't count on it.
+- **Stale snapshot deleted:** `amp-orb-snapshot:snap-64b19024-…` (the test repo's project snapshot, taken from `-p2`, with the old `/usr/bin/git`). The next thread in that repo got that ID from Amp, found no local template, and booted the `-p3` template (then image case 2; now image case 3, since the pin always wins for base images). Amp's post-setup pause then saved a fresh snapshot under the same ID from `-p3`. That didn't happen again on 2026-11-08 (see "A snapshot missing on the host" below and [README.md](../README.md#refresh-snapshots)), so always delete Amp's snapshot record too.
 - **Deleting a template doesn't break orbs created from it** (tested before deleting, on throwaway orbs): A from `-p3` → pause with snapshot T → B from T + marker file → pause → delete A and T → **resume B: started, marker intact**; cleanup left no sandbox, rule, state file or keep-alive. So the three existing orbs created from `snap-64b19024…` (`amp-01a19e9d…`, `amp-01a19ed4…`, `amp-01a19ede…`, all stopped) stay usable. **They keep the old `/usr/bin/git` 2.39.5** until their threads are deleted; only new orbs get patch 3.
 - **Still stale:** template `d64c8fb7b6c9-p2` (no longer the rollback target). `prune_orb_templates` skips while any orb sandbox exists. Given the test above, that guard is over-cautious and could become "never prune the current or previous template".
 - sbx gotcha, again: a script fed on stdin (`bash -s <<EOF`) was cut off by an `sbx exec` inside it during the template test. Pass scripts as arguments with `</dev/null`.
@@ -314,9 +308,9 @@ The operator: last night's orb setup ran mise, the Ruby download and `bundle ins
 ### Operations
 
 **Daily canary.**
-- `amp-orb-canary.timer`, 11:00 UTC ± 15 min, `Persistent=true`, runs `amp-orb-canary.service` as agent: `~agent/orb/canary.sh` = `dryrun.sh` (spawn, repeat spawn, pause+snapshot, resume, delete, spawn-from-snapshot, pinned spawn) then `drift.sh`. It mails only on failure (the host's `OnFailure=` alerting).
-- The dry run's EXIT trap deletes the test orb through the dispatch (keep-alive included) and its snapshot, then fails if any sandbox, per-orb rule or keep-alive is left. It holds `~/orb/run/dryrun.lock`, and its rule checks only count rules scoped to `amp-dryrun`, so a real orb spawning meanwhile can't cause false failures.
-- `drift.sh` fails on: the pinned template missing; the pinned image no longer resolvable upstream; installed CLI ≠ pinned; provider not running, or running a replaced binary; `AMP_SKIP_UPDATE_CHECK=1` missing from the provider; `amp.updates.mode` not `disabled`; `feature.udp-egress` off. A newer upstream CLI or image is only `INFO` (no mail), because Amp's `:latest` moves several times an hour.
+- `amp-orb-canary.timer`, 11:00 UTC ± 15 min, `Persistent=true`, runs `amp-orb-canary.service` as agent: `~agent/orb/canary.sh` runs `trimlogs.sh`, then `dryrun.sh` (spawn, repeat spawn, pause+snapshot, repeat pause, resume, delete, repeat delete, spawn-from-snapshot, pinned spawn, stale-override check, and small-orb spawn/delete), then `drift.sh`. The unit sets no alerting of its own; add `OnFailure=` via a systemd drop-in.
+- The dry run's EXIT trap deletes the test orbs (`amp-dryrun` and `amp-dryrun-small`) through the dispatch (keep-alive included) and its snapshot, then fails if any sandbox, per-orb rule, keep-alive or `.type` file is left. It holds `~/orb/run/dryrun.lock`, and its rule checks only count rules scoped to the test orb, so a real orb spawning meanwhile can't cause false failures.
+- `drift.sh` fails on: the pinned template missing; the pinned image no longer resolvable upstream; installed CLI ≠ pinned (or `--version` timing out after 15 s); provider not running, or running a replaced binary that differs from `$AMP`; `AMP_SKIP_UPDATE_CHECK=1` missing from the provider; `amp.updates.mode` not `disabled`; `/usr/bin/git` < 2.40 in an orb from the current template (last 24 h); any secret env name outside `ALLOWED_SECRET_NAMES` (last 24 h); or `feature.udp-egress` off. A newer upstream CLI or image is only `INFO`, because Amp's `:latest` moves several times an hour.
 - First run: passed in 2 min 24 s (05:52 UTC).
 - **History logs capped at ~30 days (2026-11-03):** the dispatch's `~agent/orb/run/usr-bin-git.log` and `amp-secret-names.log` are trimmed by `trimlogs.sh`. `canary.sh` calls it first, so it runs daily even if the dry run fails. It keeps lines whose leading UTC timestamp is within 30 days (`TRIM_DAYS`) and drops older or malformed lines, using only awk, flock and mv. The dispatch's appends and the trim take the same `flock` on `<log>.lock`, so a pause writing mid-trim can't lose a line. Tested on a fixture (40-day-old and malformed lines dropped; 29-day-old and current kept) and in a canary run (trim ran, locked appends still wrote).
 - **If the host has other modes of use, tie the canary timer to the mode that allows orbs**, so the canary **never spawns an orb when orbs shouldn't run**. Same for the provider.
@@ -327,23 +321,23 @@ The operator: last night's orb setup ran mise, the Ruby download and `bundle ins
 - Applies whenever a snapshot template disappears from the host: a rename, manual cleanup, a rebuilt host. Delete the project's snapshots in Amp afterwards.
 
 **Amp CLI pinned, self-update off.**
-- Two controls, both set: `AMP_SKIP_UPDATE_CHECK=1` in `amp-orb-provider.service` ("disables automatic update checking. Manual updates will still work") and `"amp.updates.mode": "disabled"` in `~agent/.config/amp/settings.json` (also stops `--no-tui` runner self-updates).
+- Two controls, both set: `AMP_SKIP_UPDATE_CHECK=1` in `amp-orb-provider.service` ("disables automatic update checking. Manual updates will still work") and `"amp.updates.mode": "disabled"` in `~agent/.config/amp/settings.json`.
 - `amp-orb.pin` now holds `amp_cli=`. `./install.sh amp-cli` installs exactly that build from `static.ampcode.com/cli/<version>/amp-linux-x64`, checks the published `linux-x64-amp.sha256` and the reported version, and no longer runs Amp's installer (which edits `.bashrc` and `~/.local/bin`). The provider restarted on the pinned build at 05:51:46 with the env var present.
 - **Not pinned: the amp inside each orb.** Amp's bootstrap updates the in-orb copy (`/home/user/.amp/bin/amp`) itself. Pinning it could break threads against Amp's server.
 
 **Update procedure (on the operator's schedule).**
 1. `./install.sh status`: the drift section lists `INFO newer …` when upstream moved.
 2. `./install.sh update-orbs`. It:
-   - reads upstream `cli-version.txt` and the orb image `:latest` digest, and stops if both match the pin;
-   - writes `amp-orb.pin.candidate`, builds that template (~90 s), and downloads and verifies the candidate CLI as `~agent/.amp/bin/amp.candidate` (nothing live changes);
+   - reads upstream `cli-version.txt` and the orb image `:latest` digest (unless held with `UPDATE_CLI=keep` or `UPDATE_IMAGE=keep`), and stops if digest, CLI version and `ORB_PATCH_REV` all match the pin;
+   - writes `$ORB_PIN_FILE.candidate`, builds that template (~90 s), copies the current CLI or fetches and verifies the candidate CLI as `~agent/.amp/bin/amp.candidate`, and checks `orb provider --help` (nothing live changes);
    - **canary gate:** runs the full dry run against the candidate template. On failure it drops the candidate pin and binary and stops, with nothing switched;
-   - **switch:** current pin → `amp-orb.pin.previous`, candidate → `amp-orb.pin`; `amp` → `amp.previous`, `amp.candidate` → `amp`; installs both pins in `~agent/orb`; restarts the provider (running orbs pause and resume on the next message, as tested in run 2);
-   - if the provider doesn't log `Orb provider started` with the new version within 30 s, it **rolls back automatically**;
-   - prunes orb templates other than current and previous, only when no orb sandbox exists.
-3. Commit `amp-orb.pin` and `amp-orb.pin.previous`.
+   - **switch:** current pin → `$ORB_PIN_FILE.previous`, candidate → `$ORB_PIN_FILE`; copies `amp` → `amp.previous`, replaces `amp` only if the CLI version changed (leaving the live binary untouched otherwise), and installs both pins in `~agent/orb`;
+   - if the CLI version changed, restarts the provider (running orbs pause and resume on the next message, as tested in run 2); if it doesn't log `Orb provider started` with the new version within 30 s, it **rolls back automatically**;
+   - runs `drift.sh`, then prunes orb templates other than current and previous, only when no orb sandbox exists.
+3. Commit `$ORB_PIN_FILE` and `$ORB_PIN_FILE.previous` wherever the host keeps them.
 4. Optionally start one real thread. The dry run covers the image and dispatch, not the CLI↔Amp protocol; the provider's start-up is the CLI's first real test.
 
-**Rollback (one command): `./install.sh rollback-orbs`.** It checks that the previous template is loaded and that `amp.previous` reports the previous version, then swaps current ↔ previous (pin files and binaries), reinstalls the pins, restarts the provider and runs the drift check. Running it again rolls forward. Commit the two pin files afterwards. Not exercised yet: it needs a first real update to create a previous pin.
+**Rollback (one command): `./install.sh rollback-orbs`.** It checks that the previous template is loaded and that `amp.previous` reports the previous version, then swaps current ↔ previous pin files (and swaps the CLI binaries and restarts the provider only if the CLI version differs), reinstalls the pins, and runs the drift check. Running it again rolls forward. Commit the two pin files afterwards. Not exercised yet.
 
 ### Notes to send upstream (final, 2026-11-02)
 
@@ -396,22 +390,20 @@ Context: we run `amp orb provider` (CLI `0.0.1793592041-g8ba069`) under systemd 
 
 ### Proposal: root-owned orb install (separate change, not done)
 
-Same shape as the runner change, orb side only. Nothing below is shared with the runner side.
+Move installed scripts, pins and the Amp CLI binary out of `~agent` so `agent` cannot overwrite them.
 
-1. **Install dir `/usr/local/lib/<host>/orb/`, root:root:** `dispatch.sh`, `provider.sh`, `dryrun.sh`, `drift.sh`, `canary.sh`, `trimlogs.sh`, `amp-orb.pin`, `amp-orb.pin.previous`. State stays in `~agent/orb/run` (keep-alive and type files, `usr-bin-git.log`, `amp-secret-names.log`, `dryrun.lock`).
+1. **Install dir `/usr/local/lib/sbx-orb-provider/`, root:root:** `dispatch.sh`, `provider.sh`, `dryrun.sh`, `drift.sh`, `canary.sh`, `trimlogs.sh`, `amp-orb.pin`, `amp-orb.pin.previous`. State stays in `~agent/orb/run` (keep-alive and type files, `usr-bin-git.log`, `amp-secret-names.log`, `dryrun.lock`).
 2. **Hard-coded paths to change:**
    - `dryrun.sh` (`D=~/orb/dispatch.sh`, `~/orb/amp-orb.pin.previous`) and the `ORB_PIN` defaults in `dryrun.sh`/`drift.sh` → relative to the script's own directory.
    - In `install.sh`, split `HOST_ORB` into an install dir and a state dir.
    - `update-orbs` currently stages `amp-orb.pin.candidate` as agent in `~agent/orb`; root would install it into the lib dir instead.
    - `orb_provider` installs root:root and removes the old copies once the provider no longer runs them.
-   - Units: `amp-orb-provider.service` `ExecStart=/usr/local/lib/<host>/orb/provider.sh`, `amp-orb-canary.service` `ExecStart=…/orb/canary.sh`.
-3. **The Amp CLI binary, the bigger gap.** The provider execs `~agent/.amp/bin/amp`, which agent can overwrite (and which a self-update would replace; PATH has `~/.amp/bin` first for that reason). Proposal: install the pinned CLI root-owned as `/usr/local/lib/<host>/orb/bin/amp`, plus `amp.previous` for rollback. `amp_fetch` would download and verify as agent into a temp file, then root installs it.
+   - Units: `amp-orb-provider.service` `ExecStart=/usr/local/lib/sbx-orb-provider/provider.sh`, `amp-orb-canary.service` `ExecStart=/usr/local/lib/sbx-orb-provider/canary.sh`.
+3. **The Amp CLI binary, the bigger gap.** The provider execs `~agent/.amp/bin/amp`, which agent can overwrite (and which a self-update would replace; PATH has `~/.amp/bin` first for that reason). Proposal: install the pinned CLI root-owned as `/usr/local/lib/sbx-orb-provider/bin/amp`, plus `amp.previous` for rollback. `amp_fetch` would download and verify as agent into a temp file, then root installs it.
    - Point `provider.sh` and `drift.sh` at it, and put that `bin/` first on the unit's PATH instead of `~/.amp/bin`.
    - Drift's "provider runs a replaced binary" check then only guards against root-level changes.
    - **To test first:** that `amp orb provider` doesn't complain ("amp on PATH differs") or try to write next to its binary, and that `amp orb bootstrap` inside orbs is unaffected (it uses the orb image's own amp, not the host's).
-4. **Status/drift:** the same ownership check as `ghr_status` (every file root:root, nothing group/other-writable; the running provider's executable is under the lib dir). Also fix the unit's "readable only by this service" credential comment.
+4. **Status/drift:** add an ownership check (every installed file `root:root`, nothing group- or other-writable; the running provider's executable is under the lib dir).
 5. **Rollout:**
-   - Needs a provider restart, which pauses running orbs (they resume on the next message): do it when `status` shows no running orb. The evidence orb `amp-01a19f86…` is stopped and not touched.
+   - Needs a provider restart, which pauses running orbs (they resume on the next message): do it when `status` shows no running orb.
    - Verify with the canary (dispatch dry run + drift), then one real thread.
-   - Needs the operator's go-ahead and permission for `./install.sh orb-provider` and `systemctl restart amp-orb-provider`, which are outside the current allow list.
-   - It also installs the fixed `drift.sh`.

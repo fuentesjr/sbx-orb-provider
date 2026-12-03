@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version-drift check for the orb stack, run as agent (canary, ./install.sh status).
+# Version-drift check for the orb stack, run as agent (canary, status, update-orbs, rollback-orbs).
 # FAIL (exit 1) only when something is actually wrong; a newer upstream Amp
 # CLI or orb image is reported as INFO, since updates happen on the operator's schedule
 # via ./install.sh update-orbs.
@@ -53,7 +53,7 @@ fi
 python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("amp.updates.mode")=="disabled" else 1)' \
   "$HOME/.config/amp/settings.json" 2>/dev/null && ok "amp.updates.mode = disabled" || bad "amp.updates.mode not disabled in ~/.config/amp/settings.json"
 
-# 6. /usr/bin/git in real orbs, recorded by the dispatch at each pause (after
+# 5. /usr/bin/git in real orbs, recorded by the dispatch at each pause (after
 #    bootstrap and Amp's setup): < 2.40 in an orb from the current template
 #    means something undid patch 3. Orbs from older templates are only listed.
 gl=$HOME/orb/run/usr-bin-git.log
@@ -66,10 +66,10 @@ if [[ -f $gl ]]; then
     else info "/usr/bin/git $v in $orb at $ts (created from older ${from}; recreate its thread to get patch 3)"; fi
   done < <(sort -u "$gl")
 fi
-# 7. Secret NAMES in real orbs' agent environment (recorded by the dispatch at
+# 6. Secret NAMES in real orbs' agent environment (recorded by the dispatch at
 #    each pause from AMP_SECRET_ENV_NAMES), as defense in depth. Any name
-#    outside ALLOWED_SECRET_NAMES in an orb in the last 24 h is a failure, and
-#    so a mail.
+#    outside ALLOWED_SECRET_NAMES in an orb in the last 24 h is a failure
+#    (alerting is left to the host's OnFailure= drop-in).
 #    The list is host-specific: set ALLOWED_SECRET_NAMES=NAME1,NAME2 in
 #    ~/orb/drift.env (not installed by install.sh). A file, not the
 #    environment, because install.sh runs this through sudo, which drops the
@@ -95,7 +95,7 @@ if [[ -f $sl ]]; then
   elif ((nc)); then info "Amp secret env names not checked: $nc record(s) in the last 24 h had no agent running at pause"
   fi
 fi
-# 5. Desktop's UDP relies on an experimental sbx flag that an update could drop
+# 7. Desktop's UDP relies on an experimental sbx flag that an update could drop
 sbx settings get feature.udp-egress </dev/null 2>/dev/null | grep -q '"enabled":true' \
   && ok "sbx feature.udp-egress enabled" || bad "sbx feature.udp-egress not enabled (Desktop UDP blocked)"
 

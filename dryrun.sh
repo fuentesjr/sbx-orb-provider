@@ -64,7 +64,6 @@ egress_check() {
   fail "egress check: $1 got 403 from $EGRESS_HOST, but sbx policy log has no blocked $EGRESS_HOST:443 entry for it since $t0"
 }
 keepalives() { pgrep -u "$(id -u)" -f "sbx exec ${1:-$ID} sleep infinity" || true; }
-# check_size ORB TYPE CPUS MEMORY_MIB DOCKER_GB: as created by the dispatch
 # git_check ORB WHEN: patch 3, /usr/bin/git must be Git >= 2.40 and work.
 git_check() {
   local gv
@@ -74,6 +73,7 @@ git_check() {
     || fail "/usr/bin/git can't init/commit $2"
   echo "/usr/bin/git $2: $gv (>= 2.40), init/commit work: yes"
 }
+# check_size ORB TYPE CPUS MEMORY_MIB DOCKER_GB: as created by the dispatch
 check_size() {
   local got vol t
   got=$(sbx ls --format json | python3 -c 'import json,sys; s=[x for x in json.load(sys.stdin) if x["name"]==sys.argv[1]]; print(s[0]["cpus"], s[0]["memory_mib"]) if s else print("gone")' "$1")
@@ -111,8 +111,8 @@ cleanup() {
 }
 trap cleanup EXIT
 no_keepalive() { [[ -z $(keepalives) ]] || fail "keep-alive still running after $1: $(keepalives)"; echo "no keep-alive left after $1: yes"; }
-# sbx auto-stops a sandbox 30 s after its last session ends, unless the orb kit
-# (long-running@1) applied. Wait past that and check it is still running.
+# sbx auto-stops a sandbox 30 s after its last session ends, so the dispatch
+# holds a keep-alive session. Wait past 30 s and check it is still running.
 idle_check() {
   echo "idle ${1}s with no session..."
   sleep "$1"
