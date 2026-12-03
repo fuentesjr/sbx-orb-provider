@@ -210,9 +210,16 @@ check_size "$ID" large 4 8192 20
 echo "ORB_TYPE=bogus: warned and used large: yes"
 run delete
 
-step "9b. stale provider override: ORB_IMAGE = previous template must still get the pin"
-PREV=$(sed -n 's/^template=//p' ~/orb/amp-orb.pin.previous 2>/dev/null || true)
-if [[ -n $PREV && $PREV != "$PINNED" ]] && sbx template ls -q | grep -qxF "$PREV"; then
+step "9b. stale provider override: ORB_IMAGE = another loaded template must still get the pin"
+PREV=
+for f in ~/orb/amp-orb.pin ~/orb/amp-orb.pin.previous; do
+  t=$(sed -n 's/^template=//p' "$f" 2>/dev/null || true)
+  if [[ -n $t && $t != "$PINNED" ]] && grep -qxF "$t" <(sbx template ls -q); then
+    PREV=$t
+    break
+  fi
+done
+if [[ -n $PREV ]]; then
   run spawn ORB_IMAGE="$PREV" ORB_TYPE=large 2>&1 | tee /tmp/dryrun.9b >&2
   grep -q "WARNING: ORB_IMAGE names $PREV, not the pinned $PINNED" /tmp/dryrun.9b || fail "no warning for stale ORB_IMAGE"
   [[ $(cut -d' ' -f5 ~/orb/run/"$ID".type) == "$PINNED" ]] || fail "stale ORB_IMAGE won: created from $(cut -d' ' -f5 ~/orb/run/"$ID".type)"
@@ -220,7 +227,7 @@ if [[ -n $PREV && $PREV != "$PINNED" ]] && sbx template ls -q | grep -qxF "$PREV
   echo "stale ORB_IMAGE $PREV ignored, pinned template used: yes"
   run delete
 else
-  echo "(no separate previous template loaded; skipped)"
+  echo "(no other pinned template loaded; skipped)"
 fi
 
 step "10. spawn and delete a small orb"

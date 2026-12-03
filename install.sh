@@ -352,7 +352,7 @@ update_orbs() {
   if ! as_agent env ORB_PIN="$HOST_ORB/amp-orb.pin.candidate" "$HOST_ORB/dryrun.sh" </dev/null; then
     as_agent rm -f "$HOST_AMP.candidate" "$HOST_ORB/amp-orb.pin.candidate"
     rm -f "$AMP_ORB_PIN_CANDIDATE"
-    die "canary failed on the candidate; nothing switched (candidate template kept for inspection: $(pin_get template "$HOST_ORB/amp-orb.pin.candidate" 2>/dev/null || true))"
+    die "canary failed on the candidate; nothing switched (candidate template kept for inspection: $(orb_template "$new_digest"))"
   fi
 
   # 3. switch: current becomes previous, candidate becomes current
