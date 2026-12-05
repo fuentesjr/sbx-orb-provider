@@ -19,6 +19,7 @@ This README covers two jobs: [using an orb](#use-an-orb) and
 |---|---|
 | orb | The machine a thread's agent runs in. Here, an sbx sandbox named `amp-<thread id>`. |
 | provider | `amp orb provider`, run by `amp-orb-provider.service` as the user `agent`. It receives jobs from Amp. |
+| Amp CLI | There are two copies. The host's, in `~agent/.amp/bin`, is pinned by `install.sh` with self-update off; it runs the provider outside any sandbox and holds the provider token. Each orb has its own copy from the orb image; it runs the bootstrap and the agent inside the sandbox, and isn't pinned: it updates itself at the orb's first bootstrap. |
 | dispatch | `dispatch.sh`. The provider runs it once per job: spawn, pause or delete. |
 | template | The pinned local sbx image a new orb boots from when its project has no snapshot: Amp's orb image plus this repo's patches. |
 | pin | The file that names the template and the host's Amp CLI version. |

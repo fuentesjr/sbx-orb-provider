@@ -189,6 +189,7 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
     <h2>On this page</h2>
     <ol>
       <li><a href="#picture">The big picture</a></li>
+      <li><a href="#scripts">How the scripts fit</a></li>
       <li><a href="#lifecycle">An orb's life</a></li>
       <li><a href="#spawn">What a spawn does</a></li>
       <li><a href="#inside">Inside an orb</a></li>
@@ -327,6 +328,112 @@ footer { margin-top: 40px; padding-top: 20px; border-top: 3px double var(--line)
       </figure>
 
       <p>What leaves the house: the whole thread transcript, meaning everything the agent reads, runs and prints (file contents, command output, diffs), which goes to Amp and its model providers and is stored with the thread. What stays: the checkout, build output, Docker images and the orbs' disks.</p>
+    </section>
+
+    <section id="scripts">
+      <h2>How the scripts fit together</h2>
+      <p>Three scripts do the work, each at a different time. <code>install.sh</code> sets the host up and changes it later; an admin runs it by hand. <code>provider.sh</code> runs once, when systemd starts the provider service. <code>dispatch.sh</code> runs once per job. Apart from <code>install.sh</code> restarting the provider and dry-running the dispatch during an update, they don't call each other: they share the pin file, which names the template and the host's Amp CLI version.</p>
+      <p>There are two copies of the Amp CLI. The host's copy, in <code>~agent/.amp/bin</code>, runs the provider outside any sandbox and holds the provider token; <code>install.sh</code> pins it and turns its self-update off. Each orb has its own copy from the orb image, which runs the bootstrap and the agent inside the sandbox. The orb's copy isn't pinned and updates itself at the orb's first bootstrap.</p>
+
+      <figure>
+        <div class="fig-scroll">
+          <svg viewBox="0 0 1000 600" role="img" aria-label="How install.sh, provider.sh and dispatch.sh interact. systemd starts provider.sh, which reads the provider token and the pin's template, then execs the host's Amp CLI as amp orb provider. The host CLI dials out to Amp, receives jobs, and runs dispatch.sh once per job. dispatch.sh drops the provider token, reads the pin on every job, and drives sbx to create and run the orb, whose own Amp CLI from the image runs amp orb bootstrap and dials out to Amp. install.sh, run by an admin, installs the host CLI and the scripts, writes the pin, builds the template the orbs boot from, dry-runs dispatch.sh on a candidate pin, and restarts the provider after a CLI change.">
+            <defs>
+              <marker id="ph-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head-a"/></marker>
+              <marker id="ph-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head"/></marker>
+              <marker id="ph-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-head-v"/></marker>
+            </defs>
+
+            <!-- Amp cloud -->
+            <rect x="255" y="20" width="725" height="90" rx="12" class="d-amp"/>
+            <text x="275" y="50" class="d-k d-ta">Amp · cloud</text>
+            <text x="275" y="76" class="d-s">threads, coordination, the job queue for this provider</text>
+
+            <!-- run-time chain -->
+            <rect x="20" y="170" width="195" height="130" rx="10" class="d-box"/>
+            <text x="38" y="196" class="d-m">provider.sh</text>
+            <text x="38" y="220" class="d-s">started by systemd as agent</text>
+            <text x="38" y="240" class="d-s">reads the provider token</text>
+            <text x="38" y="260" class="d-s">sets ORB_IMAGE from the pin</text>
+            <text x="38" y="280" class="d-s">execs the host CLI</text>
+
+            <rect x="255" y="170" width="230" height="130" rx="10" class="d-box"/>
+            <text x="273" y="196" class="d-m">~agent/.amp/bin/amp</text>
+            <text x="273" y="220" class="d-t">amp orb provider</text>
+            <text x="273" y="240" class="d-s">host copy · outside any sandbox</text>
+            <text x="273" y="260" class="d-s">pinned · self-update off</text>
+            <text x="273" y="280" class="d-s">holds the provider token</text>
+
+            <rect x="525" y="170" width="215" height="130" rx="10" class="d-box"/>
+            <text x="543" y="196" class="d-m">dispatch.sh</text>
+            <text x="543" y="220" class="d-t">spawn · pause · delete</text>
+            <text x="543" y="240" class="d-s">drops the provider token</text>
+            <text x="543" y="260" class="d-s">reads the pin on every job</text>
+            <text x="543" y="280" class="d-s">drives sbx for each orb</text>
+
+            <rect x="780" y="170" width="200" height="130" rx="10" class="d-vm"/>
+            <text x="798" y="196" class="d-k d-tv">orb · sbx microVM</text>
+            <text x="798" y="220" class="d-t">amp orb bootstrap</text>
+            <text x="798" y="240" class="d-s">its own CLI, from the image</text>
+            <text x="798" y="260" class="d-s">gets ORB_TOKEN only</text>
+            <text x="798" y="280" class="d-s">not pinned; updates itself</text>
+
+            <line x1="215" y1="235" x2="251" y2="235" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="233" y="227" text-anchor="middle" class="d-s">exec</text>
+            <line x1="485" y1="235" x2="521" y2="235" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="505" y="227" text-anchor="middle" class="d-s">runs</text>
+            <line x1="740" y1="235" x2="776" y2="235" class="d-line-v" marker-end="url(#ph-v)"/>
+            <text x="760" y="227" text-anchor="middle" class="d-s">sbx</text>
+
+            <!-- connections to Amp: the host dials out (dashed); what flows over them (solid) -->
+            <line x1="330" y1="170" x2="330" y2="114" class="d-line-a-dash" marker-end="url(#ph-a)"/>
+            <text x="322" y="146" text-anchor="end" class="d-s">dials out</text>
+            <line x1="410" y1="114" x2="410" y2="166" class="d-line-a" marker-end="url(#ph-a)"/>
+            <text x="418" y="146" class="d-s">jobs</text>
+            <line x1="830" y1="170" x2="830" y2="114" class="d-line-a-dash" marker-end="url(#ph-a)"/>
+            <text x="822" y="146" text-anchor="end" class="d-s">dials out</text>
+            <line x1="920" y1="118" x2="920" y2="166" class="d-line-a" marker-start="url(#ph-a)" marker-end="url(#ph-a)"/>
+            <text x="912" y="146" text-anchor="end" class="d-s">agent traffic</text>
+
+            <!-- shared state -->
+            <rect x="255" y="370" width="230" height="80" rx="10" class="d-box"/>
+            <text x="273" y="396" class="d-m">~agent/orb/amp-orb.pin</text>
+            <text x="273" y="418" class="d-s">names the template and the</text>
+            <text x="273" y="436" class="d-s">host CLI's version</text>
+
+            <rect x="780" y="370" width="200" height="80" rx="10" class="d-box"/>
+            <text x="798" y="396" class="d-m">localhost/amp-orb:…</text>
+            <text x="798" y="418" class="d-s">Amp's image + patches,</text>
+            <text x="798" y="436" class="d-s">loaded into sbx</text>
+
+            <polyline points="255,410 117,410 117,304" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="186" y="402" text-anchor="middle" class="d-s">reads at start</text>
+            <polyline points="485,410 632,410 632,304" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="558" y="402" text-anchor="middle" class="d-s">reads every job</text>
+            <line x1="860" y1="370" x2="860" y2="304" class="d-line-v" marker-end="url(#ph-v)"/>
+            <text x="852" y="342" text-anchor="end" class="d-s">boots from</text>
+
+            <!-- install.sh -->
+            <rect x="20" y="500" width="960" height="80" rx="10" class="d-box"/>
+            <text x="40" y="526" class="d-m">./install.sh</text>
+            <text x="150" y="526" class="d-k">run by an admin · sudo for agent's parts</text>
+            <text x="40" y="550" class="d-s">amp-cli installs the host CLI · orb-provider copies provider.sh, dispatch.sh, the pin and the systemd unit</text>
+            <text x="40" y="570" class="d-s">orb-image builds the template · update-orbs and rollback-orbs switch the pin, and restart the provider if the CLI changed</text>
+
+            <line x1="60" y1="500" x2="60" y2="304" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="68" y="470" class="d-s">restarts it after</text>
+            <text x="68" y="486" class="d-s">a CLI change</text>
+            <line x1="370" y1="500" x2="370" y2="454" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="378" y="480" class="d-s">writes</text>
+            <line x1="700" y1="500" x2="700" y2="304" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="708" y="470" class="d-s">dry run on a</text>
+            <text x="708" y="486" class="d-s">candidate pin</text>
+            <line x1="900" y1="500" x2="900" y2="454" class="d-line" marker-end="url(#ph-m)"/>
+            <text x="908" y="480" class="d-s">builds</text>
+          </svg>
+        </div>
+        <figcaption><b>The pin is the only thing the three scripts share at run time.</b> <code>install.sh</code> writes it; <code>provider.sh</code> reads it once, at start; <code>dispatch.sh</code> reads it on every job, so a new image reaches new orbs without a restart. Only a new host CLI needs the provider restarted, which pauses running orbs. The provider token stops at the host CLI: <code>dispatch.sh</code> drops it, and an orb only ever gets its short-lived <code>ORB_TOKEN</code>.</figcaption>
+      </figure>
     </section>
 
     <section id="lifecycle">
